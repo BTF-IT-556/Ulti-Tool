@@ -14,9 +14,12 @@ namespace Driveglass
     sealed class Engine : IDisposable
     {
         static readonly string Base=new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory).Name=="internal"?Directory.GetParent(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\')).FullName:AppDomain.CurrentDomain.BaseDirectory;
-        public static readonly string Portable=Path.Combine(Base,"engine","clamav-1.5.5.win.x64");
+        static readonly string Kit=Path.Combine(Base,"engine","clamav-1.5.5.win.x64");
+        public static readonly string Personal=Path.Combine(Format.Home,"clamav-1.5.5.win.x64");
+        public static string Portable { get { return File.Exists(Path.Combine(Kit,"clamscan.exe"))?Kit:Personal; } }
         public static readonly string BundledDb=Path.Combine(Base,"signatures");
-        public static bool Bundled { get { return File.Exists(Path.Combine(Portable,"clamscan.exe")); } }
+        public static bool OfflineKit { get { return File.Exists(Path.Combine(Base,"offline.flag")); } }
+        public static bool Bundled { get { return Providers.Choice!=Provider.Installed && File.Exists(Path.Combine(Portable,"clamscan.exe")); } }
         public string PathToExe;
         string staging;
         readonly List<FileStream> held=new List<FileStream>();
@@ -29,7 +32,8 @@ namespace Driveglass
         {
             if(name!="clamscan.exe" && name!="freshclam.exe") throw new ArgumentException();
             PathToExe=Path.Combine(Clam.Folder,name);
-            if(!Bundled) return;
+            if(Providers.Choice==Provider.Installed) return;
+            if(!Bundled) throw new IOException("Portable engine missing. Choose Setup.");
             j.Show("Verifying portable ClamAV 1.5.5");
             try {
                 if(Format.Admin) {

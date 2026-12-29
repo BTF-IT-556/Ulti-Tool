@@ -1,5 +1,13 @@
 # Ulti-Tool patch notes
 
+## 1.2.0 — 2026-12-29
+
+- Added one-click virus-only checks and a saved connection profile for offline screening.
+- Added optional local BadUSB arrival alerts, container correlation and opt-in process timing. Warnings cannot block input. Requested file checks report script and autorun indicators.
+- Added offline packaging and an update workflow for definitions.
+- Added installed ClamAV and Defender choices, the verified portable setup route and the silver-and-orange UT icon. Public source excludes all scanner payloads.
+- Validation uses synthetic USB and script events, disposable file and disk fixtures and the packaged ClamAV engine. No live hardware tests or changes.
+
 ## 1.1.0 — 2026-12-29
 
 First versioned local release under the Ulti-Tool name. The top-level launcher checks the selected build. Saved connection preferences carry over from the preview.

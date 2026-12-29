@@ -37,6 +37,7 @@ namespace Driveglass
             Command(disk,"Save disk image…",()=>{if(selected!=null) ImageDisk(selected,null);});
             Command(disk,"Refresh disk list",()=>next=DateTime.MinValue,"F5");
             var check=Group("_Check","\uE9D9");
+            Command(check,"Virus scan only",()=>StartScan(selected,true,true));
             Command(check,"Quick check",()=>StartScan(selected,true));
             Command(check,"Full check…",()=>{ Get<ComboBox>("Full").SelectedIndex=1; Page(0); Get<Button>("Scan").Focus(); });
             Command(check,"View activity",()=>Page(4));
@@ -53,13 +54,13 @@ namespace Driveglass
             var settings=Group("_Settings","\uE713");
             Command(settings,"Scan on connection",()=>Get<Button>("Switch").Focus());
             Command(settings,"Choose connection behavior",()=>{var m=Get<ComboBox>("Mode"); m.Focus(); m.IsDropDownOpen=true;});
-            Command(settings,"ClamAV setup",()=>Page(5));
+            Command(settings,"Choose virus scanner",()=>Page(5));
             Command(settings,"Hide in system tray",()=>Get<Button>("Tray").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)));
             var help=Group("_Help","\uE897");
             Command(help,"Getting started",Intro,"F1");
             Command(help,"Readme",()=>ReadGuide("README.md"));
             Command(help,"Features and limitations",()=>ReadGuide("COVERAGE.md"));
-            Command(help,"Update ClamAV signatures",()=>{ Page(5); RequireIdle(); Start(new Job{Name="FreshClam"},Clam.Update); });
+            Command(help,"ClamAV updates and setup",()=>Page(5));
             Command(help,"Patch notes",()=>ReadGuide("CHANGELOG.md"));
             Command(help,"About and app updates",()=>MessageBox.Show(Window,"Ulti-Tool "+Release.Version+"\nBuild "+Assembly.GetExecutingAssembly().GetName().Name+"\n\nThis local project has no online app update service. Rebuild from updated source using build.ps1 -Test -Publish. ClamAV signature updates are separate under Setup.","App updates"));
             Window.PreviewKeyDown+=(s,e)=>{

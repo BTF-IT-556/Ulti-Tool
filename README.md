@@ -1,5 +1,23 @@
 # Ulti-Tool
 
+An independent Windows disk manager, removable-drive scanner and raw-image recovery workspace. Built in C# and WPF. There are no feature tiers. This is experimental software. Back up before using storage operations.
+
+## Build and choose a scanner
+
+The public source package does not contain an antivirus runtime, signatures or a compiled launcher. Use Windows x64 with .NET Framework 4.8 and PowerShell. From the project directory run
+
+    .\build.ps1 -Test -Publish
+
+This prepares a local launcher after validation. It does not publish online. No antivirus download happens during the build. Open Settings > Choose virus scanner.
+
+- Portable ClamAV downloads the pinned official ZIP only when you choose Get portable ClamAV and confirm. Use a standard Windows session. Select Update signatures separately. Setup checks the published package SHA-256 before extracting the runtime into your local app data.
+- Installed ClamAV uses the trusted Program Files installation. It does not execute a user-supplied command or search PATH.
+- Microsoft Defender uses the installed custom-scan command with remediation disabled. Administrator access and active, current Defender are required. Windows real-time protection and cloud policy remain independent. Review Activity because the command status alone is ambiguous.
+
+The selected provider applies to manual and connection checks. Choose Virus scan to bypass disk diagnostics. The Connection checks selector remembers Virus scan only or Combined checks. No other antivirus integration is implied.
+
+See [coverage](COVERAGE.md), [patch notes](CHANGELOG.md), [safety](TERMS.md), [MIT license](LICENSE) and [third-party notices](THIRD_PARTY.md).
+
 Open Ulti-Tool.exe in the top-level project folder. Keep the build folder beside it. Exit older copies from the system tray first. The launcher checks its release file before starting it. This is a local Windows desktop utility with no feature paywalls, account, subscription or online app update service.
 
 ## First connection
@@ -17,7 +35,11 @@ Hardware uses Windows Storage health, failure prediction and exposed reliability
 
 Launch as a standard user for routine work. Exit first and right-click Ulti-Tool.exe, then choose Run as administrator for physical sector reads, raw image creation, cloning and disk changes. Use only a trusted local copy. A data-only environment or restricted Windows policy may block some operations.
 
-## ClamAV
+## BadUSB warnings
+
+With scanning on, optional input alerts watch new HID and keyboard interfaces without waiting for a drive letter. Shared Windows container IDs can link input and storage. A normal mouse, dock or keyboard may raise an alert. Process timing is opt-in under Setup and uses local process-start notifications. Only selected interpreter names starting within 12 seconds are noted. No command lines, keys or file content are collected by this monitor. Timing is not proof of origin. Off stops the monitors. Skip stops the scan choice for this connection. Independent device alerts may already have fired. No drivers, policy changes, blocking or input suppression are involved.
+
+## ClamAV and private offline kits
 
 The prepared folder contains official portable ClamAV 1.5.5 x64 and a snapshot of official databases. Use Setup > Update signatures in a standard session to refresh them regularly. Allow network access to the official FreshClam service. Updates go to %LOCALAPPDATA%\Driveglass\signatures. The historical Driveglass folder also stores on-connect.txt for compatibility. No system software is installed. If the portable package is missing, the app also checks Program Files\ClamAV.
 

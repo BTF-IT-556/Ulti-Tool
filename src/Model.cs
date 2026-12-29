@@ -67,6 +67,24 @@ namespace Driveglass
         }
     }
 
+    sealed class Options
+    {
+        public bool VirusOnly, Timing, Alerts=true;
+        public Provider Scanner=Provider.Portable;
+        public void Save(string path)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllLines(path,new[]{VirusOnly?"Virus":"Combined",Alerts?"Alerts":"Disabled",Timing?"Timing":"Private",Scanner.ToString()});
+        }
+        public static Options Read(string path)
+        {
+            try {
+                string[] a=File.ReadAllLines(path);
+                if(a.Length>=3) return new Options{VirusOnly=a[0]=="Virus",Alerts=a[1]=="Alerts",Timing=a[2]=="Timing",Scanner=a.Length>3 && a[3]=="Installed"?Provider.Installed:a.Length>3 && a[3]=="Defender"?Provider.Defender:Provider.Portable};
+            } catch(IOException) {} catch(UnauthorizedAccessException) {}
+            return new Options();
+        }
+    }
     sealed class Part
     {
         public int Number;
@@ -156,12 +174,17 @@ namespace Driveglass
         public volatile Finding Surface = Finding.Pending("Quick reads up to 256 MiB across the disk. Full reads every sector.");
         public volatile Finding Virus = Finding.Pending("Files on volumes with drive letters");
         public volatile bool Running, Interrupted;
-        public bool Full;
+        public bool Full, VirusOnly;
         public string Time="";
         public Finding Verdict(Disk d)
         {
             var all=new[]{Hardware,Surface,Virus};
             if(Virus.Grade==Grade.Danger) return new Finding(Grade.Danger,"ClamAV alert", "Avoid opening files. Review detections in Activity.");
+            if(VirusOnly) {
+                if(Interrupted) return new Finding(Grade.Limited,"Virus scan incomplete","The scan stopped early.");
+                if(Running) return Finding.Busy("Virus scan only. No hardware or sector tests.");
+                return new Finding(Virus.Grade, Virus.Title,"Virus scan only. No hardware or sector tests. See Activity for details.");
+            }
             if(d.Fault || all.Any(f=>f.Grade>=Grade.Warning)) return new Finding(Grade.Warning,"Drive needs attention","Review the warnings below. Back up important files.");
             if(Interrupted) return new Finding(Grade.Limited,"Checks incomplete","Stopped before all checks finished.");
             if(Running) return Finding.Busy("Checks are in progress.");

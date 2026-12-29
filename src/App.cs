@@ -19,6 +19,10 @@ namespace Driveglass
     {
         [STAThread] public static void Main(string[] args)
         {
+            if(args.Length==1 && args[0]=="--offline-test") {
+                try { Environment.ExitCode=Clam.Fixture()?0:1; } catch { Environment.ExitCode=1; }
+                return;
+            }
             if(args.Length==1 && args[0]=="--smoke-test") {
                 try {
                     var test=new Application(); var preview=new Desktop(true);
@@ -45,7 +49,7 @@ namespace Driveglass
         readonly Dictionary<string,Report> results=new Dictionary<string,Report>();
         readonly Dictionary<string,Window> prompts=new Dictionary<string,Window>();
         readonly Queue<string> asking=new Queue<string>();
-        readonly Queue<Disk> pending=new Queue<Disk>();
+        readonly Queue<Tuple<Disk,bool,bool>> pending=new Queue<Tuple<Disk,bool,bool>>();
         List<Disk> disks=new List<Disk>();
         Disk selected;
         Job active;
@@ -84,6 +88,13 @@ namespace Driveglass
         }
         Policy Mode { get { return (Policy)Get<ComboBox>("Mode").SelectedIndex; } }
         Policy remembered=Policy.Ask;
+        string OptionsPath { get {return Path.Combine(Format.Home,Engine.OfflineKit?"offline-options.txt":"options.txt");} }
+        bool VirusOnly { get { return Get<ComboBox>("Profile").SelectedIndex==1; } }
+        void SaveOptions()
+        {
+            if(!demo) Guard(()=>new Options{VirusOnly=VirusOnly,Alerts=deviceAlerts,Timing=timing,Scanner=Providers.Choice}.Save(OptionsPath));
+        }
+        string ProtectionStatus { get { return demo?"BadUSB alerts  ·  Simulation":Mode==Policy.Manual || !deviceAlerts?"BadUSB alerts off":watch==null?"BadUSB monitor unavailable":watch.Status; } }
         void ShowSwitch()
         {
             bool on=Mode!=Policy.Manual;
@@ -110,6 +121,14 @@ namespace Driveglass
             Get<TextBlock>("Privilege").Text=demo?"SIMULATION  •  No disk access":Format.Admin?"Administrator access":"Standard access  ·  Raw reads need administrator rights";
             Get<ComboBox>("Mode").SelectedIndex=demo?0:(int)prefs.Read();
             remembered=demo?Policy.Ask:prefs.EnabledMode(); ShowSwitch();
+            var options=demo?new Options():Options.Read(OptionsPath);
+            if(!demo && Engine.OfflineKit && !File.Exists(OptionsPath)) options.VirusOnly=true;
+            deviceAlerts=options.Alerts; timing=options.Timing;
+            Providers.Choice=options.Scanner;
+            Get<ComboBox>("Profile").SelectedIndex=options.VirusOnly?1:0;
+            Get<ComboBox>("Profile").SelectionChanged+=(s,e)=>{
+                SaveOptions(); asking.Clear(); foreach(var w in prompts.Values.ToList()) w.Close();
+            };
             Bind("Switch",()=>Get<ComboBox>("Mode").SelectedIndex=(int)(Mode==Policy.Manual?remembered:Policy.Manual));
             Get<ComboBox>("Mode").SelectionChanged+=(s,e)=>{
                 ShowSwitch();
@@ -118,10 +137,11 @@ namespace Driveglass
                 foreach(var w in prompts.Values.ToList()) w.Close();
                 pending.Clear();
                 if(!demo) Guard(()=>prefs.Save(Mode));
-                Draw();
+                ConfigureAlerts(); Draw();
             };
             Bind("Refresh",()=>{ next=DateTime.MinValue; if(demo) Preview(); });
             Bind("Scan",()=>StartScan(selected,false));
+            Bind("Virus",()=>StartScan(selected,true,true));
             Bind("Clone",Clone);
             Bind("Tray",()=>{ if(tray!=null) Window.Hide(); else Window.WindowState=WindowState.Minimized; });
             Bind("CopyLog",()=>Clipboard.SetText(Get<TextBox>("Log").Text));
@@ -134,11 +154,12 @@ namespace Driveglass
                     else if(MessageBox.Show(Window,"Cancel the current operation? Close once it has stopped.","Ulti-Tool",MessageBoxButton.YesNo)==MessageBoxResult.Yes) { pending.Clear(); active.Cancel("Cancelled by user"); }
                     return;
                 }
-                closing=true; timer.Stop(); foreach(var w in prompts.Values.ToList()) w.Close(); if(tray!=null) tray.Dispose();
+                closing=true; timer.Stop(); ConfigureAlerts(); foreach(var w in prompts.Values.ToList()) w.Close(); if(tray!=null) tray.Dispose();
             };
             Window.SourceInitialized+=(s,e)=>{
                 if(demo) return;
                 HwndSource.FromHwnd(new WindowInteropHelper(Window).Handle).AddHook(Message);
+                ConfigureAlerts();
                 tray=new Forms.NotifyIcon{Text="Ulti-Tool • Disk manager",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location), Visible=true};
                 tray.DoubleClick+=(t,a)=>Restore(); tray.BalloonTipClicked+=(t,a)=>Restore();
                 var menu=new Forms.ContextMenuStrip();
@@ -175,6 +196,7 @@ namespace Driveglass
         IntPtr Message(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled)
         {
             if(msg==0x219) {
+                if(w.ToInt64()==0x8000 && watch!=null) watch.Arrival(l);
                 next=DateTime.MinValue;
                 if(w.ToInt64()==0x8004 && l!=IntPtr.Zero && System.Runtime.InteropServices.Marshal.ReadInt32(l,4)==2) {
                     int mask=System.Runtime.InteropServices.Marshal.ReadInt32(l,12);
@@ -209,7 +231,7 @@ namespace Driveglass
                 if(redraw) Draw();
                 foreach(var a in actions) {
                     if(a.Item2==Decision.Ask) Ask(a.Item1);
-                    else if(a.Item2==Decision.Scan) { pending.Enqueue(a.Item1); Dispatch(); }
+                    else if(a.Item2==Decision.Scan) { Enqueue(a.Item1,VirusOnly,false); Dispatch(); }
                 }
                 Watch();
             } catch(Exception ex) {
@@ -249,6 +271,7 @@ namespace Driveglass
             Get<TextBlock>("Info").Text=current==null?"Connect a drive or refresh the list.":current.Short+(current.Boot?"   ·   System":current.ReadOnly?"   ·   Read only":"");
             Get<Button>("Scan").IsEnabled=current!=null && !current.Offline && (active==null || !active.Uses(current)) && (active==null || !active.Exclusive);
             Get<Button>("Clone").IsEnabled=current!=null && (active==null || !active.Exclusive);
+            Get<Button>("Virus").IsEnabled=Get<Button>("Scan").IsEnabled;
             DrawMap(); PartitionsPage(); ToolsPage(); overview=""; Progress();
         }
         void DrawMap()
@@ -278,6 +301,7 @@ namespace Driveglass
         }
         void Progress()
         {
+            Get<TextBlock>("Protection").Text=ProtectionStatus;
             var j=active;
             Get<Button>("Cancel").Visibility=j!=null && !j.Exclusive ? Visibility.Visible:Visibility.Collapsed;
             var meter=Get<ProgressBar>("Meter");
@@ -295,7 +319,7 @@ namespace Driveglass
             Get<TextBlock>("Summary").Text=verdict.Title; Get<TextBlock>("Summary").Foreground=Color(Tone(verdict.Grade));
             Get<TextBlock>("SummaryDetail").Text=verdict.Detail;
             var panel=Panel("Findings"); panel.Children.Clear();
-            string[] names={"Hardware","Surface","ClamAV"};
+            string[] names={"Hardware","Surface","Malware"};
             int idx=0;
             foreach(var f in new[]{r.Hardware,r.Surface,r.Virus}) {
                 var dock=new DockPanel();

@@ -41,7 +41,7 @@ namespace Driveglass
 
     sealed class Walk
     {
-        public long Count, Bytes, Skipped, Empty;
+        public long Count, Bytes, Skipped, Empty, Scripts;
         public void Visit(string root,Job j,Action<string,long> take)
         {
             var todo=new Stack<string>();
@@ -61,6 +61,9 @@ namespace Driveglass
                             if((a&FileAttributes.Directory)!=0) { todo.Push(path); continue; }
                             size=new FileInfo(path).Length;
                         } catch(UnauthorizedAccessException) { Skipped++; continue; } catch(IOException) { Skipped++; continue; }
+                        if(j.Scan && RiskWindow.Script(path)) {
+                            if(++Scripts<=10) j.Log("Review script, shortcut or autorun entry  ·  "+Format.Safe(path));
+                        }
                         if(size==0) { Empty++; continue; }
                         Count++; Bytes+=size;
                         if(Count%128==1) j.Show("Listing files   ·   "+Count.ToString("N0")+"   ·   "+Format.Size(Bytes));
@@ -104,7 +107,7 @@ namespace Driveglass
             if(Alerts>0 || Infected>Limited || (code==1 && Limited==0)) return new Finding(Grade.Danger,"ClamAV detections",info+"  ·  See Activity");
             if(code!=0 || Errors>0 || Limited>0 || Scanned!=planned || Scanned<=0 || Infected!=0 || Signatures<=0 || skipped>0)
                 return new Finding(Grade.Limited,"Malware check incomplete",info+(Last==""?"":"  ·  "+Last));
-            return new Finding(Grade.Good,"No detections",info+"  ·  Engine limits apply");
+            return new Finding(Grade.Good,"No threats detected",info+"  ·  Engine limits apply");
         }
     }
 
@@ -112,7 +115,7 @@ namespace Driveglass
     {
         public string Exe="", Database="", Status="";
         public bool Ready;
-        public static string Folder { get { return Engine.Bundled?Engine.Portable:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"ClamAV"); } }
+        public static string Folder { get { return Providers.Choice!=Provider.Installed?Engine.Portable:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"ClamAV"); } }
         public static string Local { get { return Path.Combine(Format.Home,"signatures"); } }
         static string Db(string dir,string part)
         {
@@ -129,12 +132,12 @@ namespace Driveglass
         }
         public static Clam Inspect()
         {
-            return Inspect(Path.Combine(Folder,"clamscan.exe"),new[]{Local,Engine.BundledDb,Path.Combine(Folder,"database")},DateTime.UtcNow);
+            return Inspect(Path.Combine(Folder,"clamscan.exe"),Engine.OfflineKit && Providers.Choice==Provider.Portable?new[]{Engine.BundledDb}:new[]{Local,Engine.BundledDb,Path.Combine(Folder,"database")},DateTime.UtcNow);
         }
         public static Clam Inspect(string exe,string[] directories,DateTime now)
         {
             var c=new Clam { Exe=exe,Status="Main and daily signatures required. Choose Update signatures." };
-            if(!File.Exists(exe)) { c.Status="ClamAV missing. Install the Windows x64 package in Program Files\\ClamAV."; return c; }
+            if(!File.Exists(exe)) { c.Status="ClamAV missing. Select a scanner under Setup."; return c; }
             DateTime best=DateTime.MinValue;
             foreach(string dir in directories) {
                 try {
@@ -145,7 +148,7 @@ namespace Driveglass
                     if(stamp<=best) continue;
                     best=stamp; c.Database=dir;
                     c.Ready=(now-stamp).TotalDays<=7;
-                    c.Status=(c.Ready?"Signatures present":"Stale signatures. Update required")+"  ·  Daily build "+stamp.ToString("yyyy-MM-dd HH:mm")+" UTC";
+                    c.Status=(c.Ready?"Signatures present":"Stale signatures. Update required")+"  ·  Daily build "+stamp.ToString("yyyy-MM-dd HH:mm")+" UTC  ·  "+Math.Max(0,(int)(now-stamp).TotalHours)+" h old";
                 } catch(Exception ex) { if(best==DateTime.MinValue) c.Status=Format.Error(ex); }
             }
             return c;
@@ -203,8 +206,27 @@ namespace Driveglass
                     j.Show("Loading ClamAV for "+walk.Count.ToString("N0")+" files");
                     code=Runner.Run(engine.PathToExe,Arguments(c.Database,list),j.Token,s=>result.Parse(s,j,walk.Count));
                 }
-                return result.Finish(code,walk.Count,walk.Skipped+omitted);
+                Finding outcome=result.Finish(code,walk.Count,walk.Skipped+omitted);
+                if(walk.Scripts>0) return new Finding(outcome.Grade==Grade.Good?Grade.Limited:outcome.Grade,outcome.Grade==Grade.Good?"Review script indicators":outcome.Title,
+                    outcome.Detail+"  ·  "+walk.Scripts+" scripts, shortcuts or autorun entries. These may be legitimate. See Activity.");
+                return outcome;
             } finally { if(File.Exists(list)) File.Delete(list); }
+        }
+        public static bool Fixture()
+        {
+            var c=Inspect();
+            if(Format.Admin || !Engine.Bundled || !Engine.OfflineKit || !c.Ready || c.Database!=Engine.BundledDb) return false;
+            string path=Path.Combine(Path.GetTempPath(),"UT-"+Guid.NewGuid().ToString("N")+".txt");
+            var j=new Job{Log=s=>{}};
+            try {
+                using(var writer=new StreamWriter(File.Open(path,FileMode.CreateNew,FileAccess.Write))) writer.WriteLine("Ulti-Tool harmless offline test file.");
+                using(var writer=new StreamWriter(File.Open(path+".list",FileMode.CreateNew,FileAccess.Write))) writer.WriteLine(path);
+                var result=new ClamResult();
+                using(var engine=new Engine("clamscan.exe",j)) {
+                    int code=Runner.Run(engine.PathToExe,Arguments(c.Database,path+".list"),j.Token,s=>result.Parse(s,j,1));
+                    return result.Finish(code,1,0).Grade==Grade.Good;
+                }
+            } finally { File.Delete(path+".list"); File.Delete(path); }
         }
     }
 
@@ -215,11 +237,12 @@ namespace Driveglass
             try { return run(); } catch(OperationCanceledException) { throw; }
             catch(Exception e) { return new Finding(Grade.Limited,"Check incomplete",Format.Error(e)); }
         }
-        public static string Run(Job j,Report r)
+        public static string Run(Job j,Report r,Func<Job,Finding> virus=null,Action<Disk> recheck=null)
         {
             Disk d=j.Source;
             try {
                 j.Token.ThrowIfCancellationRequested();
+                if(!r.VirusOnly) {
                 j.Show("Reading hardware status");
                 r.Hardware=Finding.Busy(j.Progress);
                 r.Hardware=Attempt(()=>Inventory.Hardware(d)); j.Log(r.Hardware.ToString());
@@ -230,11 +253,12 @@ namespace Driveglass
                 }); j.Log(r.Surface.ToString());
                 j.Token.ThrowIfCancellationRequested();
                 Inventory.Match(Inventory.Read(),d);
-                j.Show("Checking ClamAV and signatures");
+                }
+                j.Show("Checking "+Providers.Display+" and signatures");
                 r.Virus=Finding.Busy(j.Progress);
-                r.Virus=Attempt(()=>Clam.Scan(j)); j.Log(r.Virus.ToString());
+                r.Virus=Attempt(()=>virus!=null?virus(j):Providers.Choice==Provider.Defender?Providers.Defender(j):Clam.Scan(j)); j.Log(r.Virus.ToString());
                 j.Token.ThrowIfCancellationRequested();
-                Inventory.Match(Inventory.Read(),d);
+                if(recheck==null) Inventory.Match(Inventory.Read(),d); else recheck(d);
             } catch {
                 r.Interrupted=true;
                 var stopped=new Finding(Grade.Limited,"Incomplete",j.Reason==""?"Check interrupted.":j.Reason);

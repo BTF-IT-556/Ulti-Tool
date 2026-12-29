@@ -48,10 +48,11 @@ namespace Driveglass
             prompts[d.Key]=w;
             w.Closed+=(s,e)=>{ prompts.Remove(d.Key); if(!closing) Window.Dispatcher.BeginInvoke(new Action(ShowNext)); };
             body.Children.Add(Label(d.Identity,15,true));
-            body.Children.Add(Label("Check hardware, sample sectors and scan mounted files with ClamAV?"));
+            bool virus=VirusOnly;
+            body.Children.Add(Label(virus?"Scan mounted files with "+Providers.Display+" only?":"Check hardware, sample sectors and scan mounted files with "+Providers.Display+"?"));
             var skip=Button("Skip",()=>w.Close());
             w.PreviewKeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Escape) w.Close();};
-            AddActions(body,Button("Scan now",()=>{ w.Close(); var disk=disks.Find(x=>x.Key==d.Key && x.Eligible); if(disk!=null && Mode==Policy.Ask) StartScan(disk,true); },true),skip);
+            AddActions(body,Button("Scan now",()=>{ w.Close(); var disk=disks.Find(x=>x.Key==d.Key && x.Eligible); if(disk!=null && Mode==Policy.Ask) StartScan(disk,true,virus); },true),skip);
             if(!demo) w.Show();
         }
         void RequireLive()
@@ -63,25 +64,30 @@ namespace Driveglass
             RequireLive();
             if(active!=null || exportJob!=null) throw new InvalidOperationException("Wait for the current job or cancel it first.");
         }
-        void StartScan(Disk d,bool quick)
+        void Enqueue(Disk disk,bool virus,bool full)
+        {
+            if(!pending.Any(x=>x.Item1.Key==disk.Key)) pending.Enqueue(Tuple.Create(disk,virus,full));
+        }
+        void StartScan(Disk d,bool quick,bool virus=false,bool? full=null)
         {
             RequireLive(); if(d==null || d.Offline) return;
             seen.Silence(d); ClosePrompt(d);
             if(active!=null || exportJob!=null) {
-                if((active==null || !active.Uses(d)) && !pending.Any(x=>x.Key==d.Key)) { pending.Enqueue(d); Log(d.Short+" queued"); }
+                if(active==null || !active.Uses(d)) { Enqueue(d,virus,!quick && Get<ComboBox>("Full").SelectedIndex==1); Log(d.Short+" queued"); }
                 return;
             }
-            var r=new Report{Full=!quick && Get<ComboBox>("Full").SelectedIndex==1,Running=true};
+            var r=new Report{VirusOnly=virus,Full=full??(!quick && Get<ComboBox>("Full").SelectedIndex==1),Running=true};
+            if(virus) r.Hardware=r.Surface=new Finding(Grade.Idle,"Not requested","Virus scan only");
             results[d.Key]=r;
             selected=d; Get<TabControl>("Tabs").SelectedIndex=0;
-            Start(new Job{Source=d,Name="Disk "+d.Number+" checks",Scan=true},j=>Checks.Run(j,r));
+            Start(new Job{Source=d,Name="Disk "+d.Number+(virus?" virus scan":" checks"),Scan=true},j=>Checks.Run(j,r));
         }
         void Dispatch()
         {
             while(active==null && exportJob==null && pending.Count>0 && !closing) {
                 var queued=pending.Dequeue();
-                var current=disks.Find(d=>d.Key==queued.Key && !d.Offline);
-                if(current!=null) StartScan(current,true);
+                var current=disks.Find(d=>d.Key==queued.Item1.Key && !d.Offline);
+                if(current!=null) StartScan(current,true,queued.Item2,queued.Item3);
             }
         }
         async void Start(Job j,Func<Job,string> run,Action after=null)
@@ -191,11 +197,40 @@ namespace Driveglass
         void Setup()
         {
             var parent=Panel("Setup"); parent.Children.Clear();
+            var provider=Card(parent,"Virus scanner","Applies to Virus scan, combined checks and future connections. No automatic downloads.");
+            var choose=Choices("Portable ClamAV 1.5.5","Installed ClamAV (Program Files)","Microsoft Defender (installed)");
+            choose.SelectedIndex=(int)Providers.Choice; choose.IsEnabled=active==null && exportJob==null;
+            provider.Children.Add(choose);
+            choose.SelectionChanged+=(s,e)=>{
+                if(active!=null || exportJob!=null) { Setup(); return; }
+                Providers.Choice=(Provider)choose.SelectedIndex; SaveOptions();
+                asking.Clear(); foreach(var w in prompts.Values.ToList()) w.Close();
+                Setup(); Draw();
+            };
+            if(Providers.Choice==Provider.Defender) {
+                signature="Microsoft Defender   ·   Status verified at scan time";
+                provider.Children.Add(Label("Custom scan with remediation disabled. Administrator required. Windows security policies, real-time protection and cloud reporting remain independent. Use ClamAV for fully offline screening. Review command output in Activity."));
+            } else {
             var c=demo?new Clam{Status="Simulation mode"}:Clam.Inspect();
             signature=c.Status;
             var card=Card(parent,"ClamAV   /   "+(c.Ready?"Signatures present":"Setup"),c.Status+"\n"+(c.Database==""?Clam.Folder:c.Database));
-            card.Children.Add(Label((Engine.Bundled?"Portable ClamAV 1.5.5 included. Use standard mode to update.":"Install the official Windows x64 ClamAV package.")+" FreshClam downloads signatures into local app data. Daily signatures older than seven days are rejected."));
-            AddActions(card,Button("Update signatures",()=>{RequireIdle(); Start(new Job{Name="FreshClam"},Clam.Update);},true),Button("Check again",()=>{Setup(); Draw();}));
+            if(Providers.Choice==Provider.Portable && !Engine.Bundled) AddActions(card,Button("Get portable ClamAV…",()=>{
+                RequireIdle();
+                if(MessageBox.Show(Window,"Download the official ClamAV 1.5.5 x64 ZIP (about 215 MiB), verify its SHA-256 and extract the runtime into local app data? Signatures are updated separately.","Portable setup",MessageBoxButton.OKCancel)==MessageBoxResult.OK)
+                    Start(new Job{Name="ClamAV setup"},Providers.Download);
+            },true));
+            card.Children.Add(Label((Providers.Choice==Provider.Portable?"Portable ClamAV uses standard mode for setup and updates.":"Install the official Windows x64 ClamAV package in Program Files\\ClamAV.")+" FreshClam downloads signatures into local app data. Daily signatures older than seven days are rejected."));
+            if(Engine.OfflineKit) {
+                card.Children.Add(Label("Offline kit. Copy the refreshed, verified signatures folder from a trusted connected PC. See OFFLINE.md. Online updating is disabled here."));
+                AddActions(card,Button("Check again",()=>{Setup(); Draw();}));
+            } else AddActions(card,Button("Update signatures",()=>{RequireIdle(); Start(new Job{Name="FreshClam"},Clam.Update);},true),Button("Check again",()=>{Setup(); Draw();}));
+            }
+            var alerts=Card(parent,"BadUSB warnings","Input and storage combinations can be legitimate. Alerts can arrive too late to prevent input. No blocking, key logging, command lines or uploads. Off stops monitoring. Skip declines the scan only.");
+            var input=new CheckBox{Content="Warn on new input interfaces",IsChecked=deviceAlerts,Margin=new Thickness(0,4,0,8)};
+            var hosts=new CheckBox{Content="Flag script hosts started within 12 seconds of a device arrival",IsChecked=timing,Margin=new Thickness(0,4,0,8)};
+            alerts.Children.Add(input); alerts.Children.Add(hosts);
+            RoutedEventHandler apply=(s,e)=>{deviceAlerts=input.IsChecked==true; timing=hosts.IsChecked==true; SaveOptions(); ConfigureAlerts(); Progress();};
+            input.Click+=apply; hosts.Click+=apply;
             Card(parent,"Connection checks","Ask each time waits for Scan now. Skip or close leaves the drive idle until reconnection. Always runs quick checks after detection. Manual only never starts an insertion check. Drives already attached at startup remain idle.\n\nHide in system tray keeps monitoring active. Close exits. Run as administrator for raw reads, disk edits and cloning. Scans never remove files or attempt repairs.");
         }
     }

@@ -1,4 +1,4 @@
-# Ulti-Tool 1.1.0 feature coverage
+# Ulti-Tool feature coverage
 
 Checked against the requested Partition Wizard and Power Data Recovery editions and the supplied feature lists. No product keys, feature tiers, device licensing or recovery quotas. A capability in this guide means code exists. Hardware changes have not been validated on real media. Use backups and test with expendable devices before relying on any write.
 
@@ -22,6 +22,10 @@ Direct means Ulti-Tool implements the workflow, sometimes using Windows APIs. In
 - Safety — Editing is restricted to identified online non-system external basic data disks, administrator access, confirmed targets and supported Windows providers. Recovery, boot, protected, dynamic or ambiguous targets can be rejected. No command is issued on connection to change a drive.
 
 ## Diagnostics, data and encryption
+
+- Direct — Manual Virus scan and saved combined or virus-only profile. Automatic and manual scans share a saved provider. The private kit runs the pinned portable engine with local signatures. The public source does not include this runtime.
+- Integrated — Microsoft Defender custom scanning when active and current, with remediation disabled for this request. Command output in Activity. Return status alone is treated as inconclusive. Windows policies and real-time protection apply separately.
+- Direct — BadUSB warning-only monitoring for HID and keyboard arrivals, device container correlation and optional script-host timing. No keystrokes or command lines. No prevention. Script filename indicators are reported during ClamAV file listing.
 
 - Direct — Per-disk sampled or full sector reads and full partition reads with progress, coverage and failed block locations. No repairs. Metadata-based Windows health plus SMART-style failure prediction and associated reliability counters, where exposed. A bridge can withhold them.
 - Integrated — CHKDSK reporting without repair switches. Explorer handoff for mounted partitions. Device status, errors and incomplete evidence are distinct.

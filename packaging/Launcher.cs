@@ -18,9 +18,10 @@ static class Launcher
             using(var hash=SHA256.Create()) {
                 if(BitConverter.ToString(hash.ComputeHash(f)).Replace("-","")!=spec[1]) throw new IOException("The application failed its integrity check.");
                 bool test=args.Length==1 && args[0]=="--smoke-test";
+                bool fixture=args.Length==1 && args[0]=="--offline-test";
                 bool demo=args.Length==1 && args[0]=="--demo";
-                using(var p=Process.Start(new ProcessStartInfo(path,test?"--smoke-test":demo?"--demo":""){WorkingDirectory=dir,UseShellExecute=false})) {
-                    if(test) { p.WaitForExit(); return p.ExitCode; }
+                using(var p=Process.Start(new ProcessStartInfo(path,test?"--smoke-test":fixture?"--offline-test":demo?"--demo":""){WorkingDirectory=dir,UseShellExecute=false})) {
+                    if(test || fixture) { p.WaitForExit(); return p.ExitCode; }
                 }
             }
             return 0;

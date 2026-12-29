@@ -32,4 +32,6 @@ The following are recommendations from the user. No persistent installation was 
 
 ## State and next work
 
+Track ownership and feature validation in [BACKLOG.md](BACKLOG.md). The user requested feature-specific agents in waves. Coordinate separate file ownership before editing. The 1.2.0 local release passed 76 checks plus the packaged offline self-test. Keep portable/ private. Only the final UT.png and favicon.ico are public art. Earlier drafts stay ignored. See THIRD_PARTY.md before distribution.
+
 See CHANGELOG.md for released work and COVERAGE.md for exact limitations. First local release 1.1.0 passed 66 fixture and integration checks. Keep extending the self-contained offline virus-only workflow, integrated NTFS/exFAT recovery, portable packaging, and guarded disk operations. Hardware workflow validation on disposable media requires separate user authorization.

@@ -198,6 +198,25 @@ namespace Driveglass
         }
         static void ClamTest(string folder)
         {
+            var options=Path.Combine(folder,"options");
+            new Options{VirusOnly=true,Alerts=false,Timing=true,Scanner=Provider.Defender}.Save(options);
+            var saved=Options.Read(options);
+            Check(saved.VirusOnly && !saved.Alerts && saved.Timing && saved.Scanner==Provider.Defender,"saved virus-only, provider and USB alert settings");
+            var job=Job(); job.Source=Fake(4);
+            var virusReport=new Report{VirusOnly=true,Running=true};
+            int called=0;
+            Checks.Run(job,virusReport,x=>{called++;return new Finding(Grade.Good,"No threats detected","One test file");},d=>{});
+            Check(called==1 && virusReport.Hardware.Grade==Grade.Idle && virusReport.Surface.Grade==Grade.Idle && virusReport.Verdict(job.Source).Grade==Grade.Good,"virus-only bypasses every diagnostic");
+            var clock=DateTime.UtcNow;
+            var risk=new RiskWindow();
+            Check(risk.Device(RiskWindow.Hid,"a",clock).Contains("HID"),"standalone HID warning without volume");
+            Check(risk.Device(RiskWindow.Keyboard,"b",clock).Contains("keyboard"),"keyboard warning");
+            Check(risk.Device(RiskWindow.Storage,"b",clock).Contains("share"),"correlate storage and keyboard");
+            Check(risk.Device(RiskWindow.Storage,"c",clock)=="" && risk.Device(RiskWindow.Storage,"b",clock)=="","unrelated and duplicate arrivals");
+            Check(risk.Process("powershell.exe",1,2,clock.AddSeconds(6)).Contains("Timing") && risk.Process("cmd.exe",2,2,clock)=="" && risk.Process("cmd.exe",1,2,clock.AddSeconds(13))=="","process timing excludes app children and old events");
+            Check(RiskWindow.Script("AUTORUN.INF") && RiskWindow.Script("sample.ps1") && !RiskWindow.Script("sheet.xlsx"),"script indicator filenames");
+            Check(Providers.DefenderArguments(@"X:\")==@"-Scan -ScanType 3 -DisableRemediation -File X:\","Defender report-only custom request");
+            Reject(()=>Providers.DefenderArguments("C: /something"),"Defender rejects non-root arguments");
             var now=DateTime.UtcNow;
             var files=new[]{folder};
             string fake=Path.Combine(folder,"fake.exe"); Check(!Clam.Inspect(fake,files,now).Ready,"missing engine");

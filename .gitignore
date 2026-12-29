@@ -28,7 +28,10 @@
 *.ini
 *.csv
 *.txt
+!third-party/ClamAV/COPYING.txt
 *.png
+!assets/UT.png
+/portable/
 *.jpg
 /scan*/
 /reports/

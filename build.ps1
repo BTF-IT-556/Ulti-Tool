@@ -6,6 +6,7 @@ $fx="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $flags=@('/nologo','/platform:x64','/optimize+','/codepage:65001','/r:System.Xaml.dll',"/r:$fx\WPF\WindowsBase.dll","/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll",'/resource:src\Main.xaml,Main.xaml')
 $flags+='/resource:src\Storage.ps1,Storage.ps1'
 $flags+='/resource:src\engine.sha256,engine.sha256'
+$flags+='/r:System.IO.Compression.dll'
 if(Test-Path -LiteralPath assets\favicon.ico){$flags+='/win32icon:assets\favicon.ico','/resource:assets\favicon.ico,UT.ico'}
 $flags+='/resource:README.md,README.md','/resource:COVERAGE.md,COVERAGE.md','/resource:CHANGELOG.md,CHANGELOG.md'
 $version="Ulti-Tool-"+(Get-Date -Format 'yyyyMMdd-HHmmss')+".exe"

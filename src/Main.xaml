@@ -51,6 +51,11 @@
     <ComboBox Name="Mode" Padding="8,7" Foreground="#10223C" SelectedIndex="0">
      <ComboBoxItem>Ask each time</ComboBoxItem><ComboBoxItem>Always scan automatically</ComboBoxItem><ComboBoxItem>Manual only</ComboBoxItem>
     </ComboBox>
+    <TextBlock Foreground="#B8CDE2" Margin="0,9,0,4" FontSize="13">Connection checks</TextBlock>
+    <ComboBox Name="Profile" Padding="6" SelectedIndex="0" AutomationProperties.Name="Connection checks">
+     <ComboBoxItem>Combined checks</ComboBoxItem><ComboBoxItem>Virus scan only</ComboBoxItem>
+    </ComboBox>
+    <TextBlock Name="Protection" Foreground="#B8CDE2" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
     <TextBlock Name="Privilege" TextWrapping="Wrap" Foreground="#BCD0E7" FontSize="12" Margin="0,18,0,8"/>
     <Button Name="Tray" Content="Hide in system tray" Background="#1D3755" Foreground="#EDF5FF" BorderBrush="#37526F" Margin="0,0,0,0"/>
    </StackPanel>
@@ -61,7 +66,8 @@
    <DockPanel>
     <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
      <Button Name="Refresh" Content="Refresh"/><Button Name="Clone" Content="Clone disk"/>
-     <Button Name="Scan" Style="{StaticResource primary}" Content="Scan now" Margin="0,0,0,8"/>
+     <Button Name="Virus" Content="Virus scan" ToolTip="Selected virus scanner only, without diagnostics"/>
+     <Button Name="Scan" Style="{StaticResource primary}" Content="Scan now" ToolTip="Hardware, sectors and malware" Margin="0,0,0,8"/>
     </WrapPanel>
     <StackPanel Margin="0,0,12,0">
      <TextBlock Name="Title" FontWeight="SemiBold" FontSize="25" TextTrimming="CharacterEllipsis">Finding disks…</TextBlock>
