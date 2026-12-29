@@ -16,6 +16,8 @@ This prepares a local launcher after validation. It does not publish online. No 
 
 The selected provider applies to manual and connection checks. Choose Virus scan to bypass disk diagnostics. The Connection checks selector remembers Virus scan only or Combined checks. No other antivirus integration is implied.
 
+**Privacy on a screening workstation.** Depending on [Microsoft Defender cloud and sample submission policy](https://learn.microsoft.com/en-us/microsoft-365/security/defender-endpoint/cloud-protection-microsoft-antivirus-sample-submission), Defender may send file samples or metadata to Microsoft. Ulti-Tool does not change those settings. For offline work use the portable ClamAV provider with current signatures on a network-isolated PC. Windows and other installed security software operate independently.
+
 See [coverage](COVERAGE.md), [patch notes](CHANGELOG.md), [safety](TERMS.md), [MIT license](LICENSE) and [third-party notices](THIRD_PARTY.md).
 
 Open Ulti-Tool.exe in the top-level project folder. Keep the build folder beside it. Exit older copies from the system tray first. The launcher checks its release file before starting it. This is a local Windows desktop utility with no feature paywalls, account, subscription or online app update service.
